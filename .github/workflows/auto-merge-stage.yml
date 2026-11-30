@@ -1,0 +1,88 @@
+name: Auto-merge stage into main
+
+# A chaque push sur stage (typiquement un [Fix] pendant la QA),
+# on merge stage dans main pour que le fix y arrive tout de suite.
+# Merge (pas cherry-pick) : la base commune avance, ce qui evite les
+# conflits binaires au prochain merge main -> stage.
+
+on:
+  push:
+    branches: [stage]
+
+permissions:
+  contents: write
+
+# Un seul merge a la fois : si deux fixes sont pousses coup sur coup,
+# le second attend la fin du premier au lieu de se marcher dessus.
+concurrency:
+  group: auto-merge-stage-into-main
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    env:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout main (historique complet, sans contenu LFS)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          # Le merge ne manipule que les pointeurs LFS : inutile de telecharger les binaires.
+          lfs: false
+
+      - name: Merge stage into main
+        id: merge
+        shell: bash
+        run: |
+          set -u
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          notify() {
+            # $1 = titre, $2 = description, $3 = couleur (decimal), $4 = lien
+            [ -z "${DISCORD_WEBHOOK}" ] && return 0
+            jq -n --arg t "$1" --arg d "$2" --argjson c "$3" --arg u "$4" \
+              '{username: "Auto-merge", embeds: [{title: $t, description: $d, color: $c, url: $u}]}' \
+            | curl -sS -H "Content-Type: application/json" -d @- "${DISCORD_WEBHOOK}" > /dev/null
+          }
+
+          # Jusqu'a 3 tentatives : si quelqu'un pousse sur main pendant le run,
+          # le push est refuse (non fast-forward) ; on refetch et on recommence.
+          for attempt in 1 2 3; do
+            git fetch origin main stage
+            git reset --hard origin/main
+
+            if git merge-base --is-ancestor origin/stage HEAD; then
+              echo "main contient deja stage, rien a faire."
+              exit 0
+            fi
+
+            # Commits de stage qui vont arriver sur main (calcule avant le merge/push).
+            summary=$(git log --format='- %s (%an)' --no-merges origin/main..origin/stage | head -n 10)
+
+            if ! git merge --no-ff --no-edit -m "[Auto] Merge stage into main" origin/stage; then
+              files=$(git diff --name-only --diff-filter=U | sed 's/^/- /')
+              git merge --abort
+              echo "::error::Conflit lors du merge stage -> main"
+              echo "$files"
+              desc=$(printf 'Le fix pousse sur stage doit etre reporte a la main sur main.\n\nCommits concernes :\n%s\n\nFichiers en conflit :\n%s' "$summary" "$files")
+              notify "Conflit : merge auto stage -> main impossible" "$desc" 15158332 "${RUN_URL}"
+              exit 1
+            fi
+
+            if git push origin HEAD:main; then
+              notify "Merge auto stage -> main" "${summary}" 3066993 "${REPO_URL}/commit/$(git rev-parse HEAD)"
+              exit 0
+            fi
+
+            echo "Push refuse (main a bouge), nouvelle tentative..."
+            sleep 5
+          done
+
+          echo "::error::Push impossible apres 3 tentatives"
+          notify "Echec : merge auto stage -> main" "Push sur main refuse 3 fois de suite." 15158332 "${RUN_URL}"
+          exit 1
