@@ -1,0 +1,33 @@
+name: Notify Discord
+
+on:
+   push:
+   
+jobs:
+  discordCommit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract branch name
+        shell: bash
+        run: echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_OUTPUT
+        id: extract_branch
+
+      - name: Discord Commits
+        uses: Sniddl/discord-commits@v1.6
+        with:
+          # discord webhook url without /github
+          webhook: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+          #template: "avatar-with-link"
+          message: "Commit to **{{ github.context.payload.repository.name}}/${{ steps.extract_branch.outputs.branch }}**"
+          embed: '{ "title": "**(${{ steps.extract_branch.outputs.branch }})** {{ commit.title }}", "description": "{{ commit.description }}", "url": "{{ commit.url }}", "author": { "name": "{{ commit.author.name }}", "icon_url": "https://github.com/{{ commit.author.username }}.png" } }'
+          # A general message that is displayed for all commits. Defaults to the repo name.
+          # message: # optional
+          # JSON string that accepts double braces for templates. Defaults to template's embed template
+          # embed: # optional
+          # Boolean - Include extra embeds provided from templates.
+          # include-extras: # optional
+          # The name of of a premade template.
+          # template: # optional
+          # Boolean - only show the last commit.
+          # last-commit-only: # optional
+          
