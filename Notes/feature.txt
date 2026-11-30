@@ -1,4 +1,4 @@
 Feature test
 ligne 1
 ligne 2 (fix QA)
-ligne 3
+ligne 3 (fix QA concurrent)
