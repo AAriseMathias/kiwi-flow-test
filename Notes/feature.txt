@@ -1,4 +1,4 @@
 Feature test
-ligne 1 (equilibrage dev : vitesse 12)
+ligne 1 (fix QA : vitesse plafonnee a 8)
 ligne 2 (fix QA)
 ligne 3 (modif dev sur main + fix QA concurrent)
