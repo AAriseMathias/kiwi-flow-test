@@ -30,17 +30,25 @@ Workflow : [`.github/workflows/auto-merge-stage.yml`](.github/workflows/auto-mer
 |---|---|
 | `main` contient déjà `stage` | Rien. |
 | Merge sans conflit | Commit `[Auto] Merge stage into main` poussé sur `main` + message Discord (vert) avec la liste des commits. |
-| Conflit | Rien n'est poussé, le run passe en échec (rouge) + message Discord avec les fichiers en conflit. |
+| Conflit | Rien n'est poussé sur `main`. Création d'une branche `auto-merge/stage-<sha>` (copie de `stage`) et d'une **PR vers `main`**, message Discord rouge avec le lien de la PR. |
+| Conflit alors qu'une PR `auto-merge/` est déjà ouverte | Pas de nouvelle PR : commentaire sur la PR existante + message Discord. |
+| PR `auto-merge/` mergée | Suppression de la branche `auto-merge/`, puis nouveau merge auto pour reporter les fixes arrivés entre-temps sur `stage`. |
 | `main` a bougé pendant le run | Re-fetch et nouvelle tentative (3 max). |
 
-**En cas de conflit**, un dev reporte le fix à la main :
+**En cas de conflit**, un dev résout la PR avec Fork :
 
-```
-git switch main
-git pull
-git merge origin/stage      # résoudre le conflit
-git push
-```
+1. **Fetch**, puis checkout de la branche `auto-merge/stage-<sha>`.
+2. Clic droit sur `main` → **Merge into current branch**.
+3. Résoudre les conflits, commit, **Push**.
+4. Sur GitHub, quand la PR est verte : **Merge pull request**.
+
+`stage` n'est jamais modifiée par ce flow. Ne jamais merger `main` dans `stage`.
+
+**Réglages du repo nécessaires**
+
+- *Settings → Actions → General* : « Allow GitHub Actions to create and approve pull requests » activé.
+- *Settings → General → Pull Requests* : seul « Allow merge commits » est activé (pas de squash ni de rebase,
+  qui feraient perdre à `main` la trace de ce qui vient de `stage`, comme un cherry-pick).
 
 **Limites connues**
 
