@@ -1,0 +1,21 @@
+[attr]lock filter=lfs diff=lfs merge=lfs -text lockable
+[attr]lfs filter=lfs diff=lfs merge=lfs -text
+[attr]nolfs !filter !diff !merge text
+
+*.uasset lfs
+*.umap lfs
+*.bk2 lfs
+*.mp4 lfs
+*.mp3 lfs
+*.wav lfs
+*.png lfs
+*.jpg lfs
+*.exe lfs
+*.pdf lfs
+
+ContentSource/**/* lfs
+Content/**/*.sav lfs
+
+*.csv nolfs
+*.txt nolfs
+*.json nolfs
