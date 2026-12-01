@@ -34,11 +34,23 @@ Repo bac à sable pour tester le workflow de branches avant de l'appliquer à Ki
 
 **Promouvoir une version** (fin de cycle QA) :
 
-1. Sur GitHub : *New pull request*, base `stable` ← compare `stage`, titre du genre `Release 0.3`.
-2. **Merge pull request**. Le contenu de `stable` devient identique à celui de `stage`
+La promotion est **manuelle** : aucune PR n'est créée automatiquement.
+Un merge `stage` → `stable` fait en local puis poussé (Fork ou ligne de commande) est **refusé** par GitHub
+(`GH013 … Changes must be made through a pull request`) : il faut passer par une PR.
+
+1. **Ouvrir la PR** `stage` → `stable`, au choix :
+   - sur GitHub : *Pull requests → New pull request*, base `stable` ← compare `stage`, titre du genre `Release 0.3` ;
+   - en ligne de commande :
+     ```
+     gh pr create --base stable --head stage --title "Release 0.3" --fill
+     ```
+2. **Relire la PR** (la liste des commits = ce qui part en stable), puis **Merge pull request**.
+   Le contenu de `stable` devient identique à celui de `stage`
    (`stable` reçoit un commit de merge, mais n'a jamais de contenu propre).
-3. Tagger le commit de merge : `git fetch` puis `git tag v0.3 origin/stable` et `git push origin v0.3`
+3. **Tagger** le commit de merge : `git fetch` puis `git tag v0.3 origin/stable` et `git push origin v0.3`
    (ou clic droit sur le commit → *New Tag* dans Fork, puis push du tag).
+4. **Prévenir l'équipe** sur Discord (le push sur `stable` est déjà notifié par `Notify Discord`).
+5. Le cycle QA suivant peut commencer : merge d'un commit choisi de `main` dans `stage`.
 
 ## Merge auto stage → main
 
