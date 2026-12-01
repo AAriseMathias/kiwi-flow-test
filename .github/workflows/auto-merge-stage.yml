@@ -4,13 +4,23 @@ name: Auto-merge stage into main
 # on merge stage dans main pour que le fix y arrive tout de suite.
 # Merge (pas cherry-pick) : la base commune avance, ce qui evite les
 # conflits binaires au prochain merge main -> stage.
+#
+# En cas de conflit : une branche auto-merge/stage-<sha> est creee a partir
+# de stage et une PR vers main est ouverte. stage n'est jamais modifiee.
+# Quand cette PR est mergee, le workflow se relance pour reporter les fixes
+# arrives entre-temps et supprime la branche auto-merge/.
 
 on:
   push:
     branches: [stage]
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
 
 # Un seul merge a la fois : si deux fixes sont pousses coup sur coup,
 # le second attend la fin du premier au lieu de se marcher dessus.
@@ -20,11 +30,21 @@ concurrency:
 
 jobs:
   merge:
+    # Sur fermeture de PR : uniquement une PR auto-merge/ effectivement mergee.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true &&
+       startsWith(github.event.pull_request.head.ref, 'auto-merge/'))
     runs-on: ubuntu-latest
     env:
+      GH_TOKEN: ${{ github.token }}
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+      # Mention ajoutee aux messages rouges (conflit / echec). Variable du repo, vide = pas de ping.
+      # Exemples : "@everyone", "@here", "<@&ID_DU_ROLE>".
+      DISCORD_CONFLICT_MENTION: ${{ vars.DISCORD_CONFLICT_MENTION }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      MERGED_PR_BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
       - name: Checkout main (historique complet, sans contenu LFS)
         uses: actions/checkout@v4
@@ -34,8 +54,12 @@ jobs:
           # Le merge ne manipule que les pointeurs LFS : inutile de telecharger les binaires.
           lfs: false
 
+      - name: Supprimer la branche auto-merge/ de la PR mergee
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: git push origin --delete "${MERGED_PR_BRANCH}" || true
+
       - name: Merge stage into main
-        id: merge
         shell: bash
         run: |
           set -u
@@ -45,8 +69,12 @@ jobs:
           notify() {
             # $1 = titre, $2 = description, $3 = couleur (decimal), $4 = lien
             [ -z "${DISCORD_WEBHOOK}" ] && return 0
-            jq -n --arg t "$1" --arg d "$2" --argjson c "$3" --arg u "$4" \
-              '{username: "Auto-merge", embeds: [{title: $t, description: $d, color: $c, url: $u}]}' \
+            # Les mentions ne fonctionnent que dans "content" (pas dans l'embed) : ping uniquement sur les messages rouges.
+            local mention=""
+            [ "$3" = "15158332" ] && mention="${DISCORD_CONFLICT_MENTION}"
+            jq -n --arg t "$1" --arg d "$2" --argjson c "$3" --arg u "$4" --arg m "$mention" \
+              '{username: "Auto-merge", content: $m, allowed_mentions: {parse: ["everyone", "roles"]},
+                embeds: [{title: $t, description: $d, color: $c, url: $u}]}' \
             | curl -sS -H "Content-Type: application/json" -d @- "${DISCORD_WEBHOOK}" > /dev/null
           }
 
@@ -62,15 +90,62 @@ jobs:
             fi
 
             # Commits de stage qui vont arriver sur main (calcule avant le merge/push).
-            summary=$(git log --format='- %s (%an)' --no-merges origin/main..origin/stage | head -n 10)
+            summary=$(git log --format='- %h %s (%an)' --no-merges origin/main..origin/stage | head -n 20)
 
             if ! git merge --no-ff --no-edit -m "[Auto] Merge stage into main" origin/stage; then
-              files=$(git diff --name-only --diff-filter=U | sed 's/^/- /')
+              files=$(git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/')
               git merge --abort
               echo "::error::Conflit lors du merge stage -> main"
               echo "$files"
-              desc=$(printf 'Le fix pousse sur stage doit etre reporte a la main sur main.\n\nCommits concernes :\n%s\n\nFichiers en conflit :\n%s' "$summary" "$files")
-              notify "Conflit : merge auto stage -> main impossible" "$desc" 15158332 "${RUN_URL}"
+
+              stage_sha=$(git rev-parse --short=7 origin/stage)
+
+              # Une PR de conflit est deja ouverte : on la complete au lieu d'en creer une autre.
+              existing=$(gh pr list --state open --base main --json number,headRefName,url \
+                --jq '[.[] | select(.headRefName | startswith("auto-merge/"))][0] | select(. != null) | "\(.number) \(.url)"')
+              if [ -n "$existing" ]; then
+                pr_number=${existing%% *}
+                pr_url=${existing#* }
+                gh pr comment "$pr_number" --body "$(printf '**Nouveau commit sur `stage` (%s), pas encore sur `main`.**\nIl sera reporte automatiquement une fois cette PR mergee.\n\nCommits de `stage` absents de `main` :\n%s' "$stage_sha" "$summary")"
+                notify "Conflit toujours en attente : stage -> main" \
+                  "$(printf 'Un nouveau fix sur stage attend la resolution de la PR #%s.\n\n%s' "$pr_number" "$summary")" \
+                  15158332 "$pr_url"
+                exit 1
+              fi
+
+              branch="auto-merge/stage-${stage_sha}"
+              git push origin "origin/stage:refs/heads/${branch}"
+
+              body=$(cat <<EOF
+          Le merge automatique \`stage\` -> \`main\` a echoue sur un conflit.
+          Cette PR porte les fixes de \`stage\` a reporter sur \`main\`. **\`stage\` n'est pas modifiee.**
+
+          ### Commits a reporter
+          ${summary}
+
+          ### Fichiers en conflit
+          ${files}
+
+          ### Resoudre avec Fork
+          1. **Fetch**, puis checkout de la branche \`${branch}\`.
+          2. Clic droit sur \`main\` -> **Merge into current branch**.
+          3. Resoudre les conflits. Pour un \`.uasset\` / \`.umap\` : garder la version **ours / mine / branche courante** (= \`stage\`, le fix QA). *theirs* = \`main\` (travail dev, a refaire ensuite dans l'editeur, sur \`main\`). Voir la procedure du README.
+          4. Commit, puis **Push**.
+          5. Ici, quand la PR est verte : **Merge pull request** (merge commit).
+
+          Ne pas utiliser le bouton *Resolve conflicts* de GitHub sur une autre branche que celle-ci, et ne jamais merger \`main\` dans \`stage\`.
+          Une fois la PR mergee, les fixes arrives sur \`stage\` entre-temps sont reportes automatiquement et la branche \`${branch}\` est supprimee.
+
+          [Run d'origine](${RUN_URL})
+          EOF
+              )
+              pr_url=$(gh pr create --base main --head "$branch" \
+                --title "[Auto-merge] Conflit stage -> main (${stage_sha})" \
+                --body "$body")
+
+              notify "Conflit : PR a resoudre (stage -> main)" \
+                "$(printf 'Le merge auto a echoue, une PR a ete ouverte.\n\nCommits concernes :\n%s\n\nFichiers en conflit :\n%s' "$summary" "$files")" \
+                15158332 "$pr_url"
               exit 1
             fi
 
