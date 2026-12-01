@@ -108,7 +108,7 @@ jobs:
                 pr_url=${existing#* }
                 gh pr comment "$pr_number" --body "$(printf '**Nouveau commit sur `stage` (%s), pas encore sur `main`.**\nIl sera reporte automatiquement une fois cette PR mergee.\n\nCommits de `stage` absents de `main` :\n%s' "$stage_sha" "$summary")"
                 notify "Conflit toujours en attente : stage -> main" \
-                  "$(printf 'Un nouveau fix sur stage attend la resolution de la PR #%s.\n\n%s' "$pr_number" "$summary")" \
+                  "$(printf 'Un nouveau fix sur stage attend la resolution de la PR #%s.\nPR : %s\n\n%s' "$pr_number" "$pr_url" "$summary")" \
                   15158332 "$pr_url"
                 exit 1
               fi
@@ -144,7 +144,7 @@ jobs:
                 --body "$body")
 
               notify "Conflit : PR a resoudre (stage -> main)" \
-                "$(printf 'Le merge auto a echoue, une PR a ete ouverte.\n\nCommits concernes :\n%s\n\nFichiers en conflit :\n%s' "$summary" "$files")" \
+                "$(printf 'Le merge auto a echoue, une PR a ete ouverte.\nPR : %s\n\nCommits concernes :\n%s\n\nFichiers en conflit :\n%s' "$pr_url" "$summary" "$files")" \
                 15158332 "$pr_url"
               exit 1
             fi
