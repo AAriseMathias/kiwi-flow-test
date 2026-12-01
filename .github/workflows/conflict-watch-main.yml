@@ -59,8 +59,8 @@ jobs:
             echo "$overlap"
 
             [ -z "${DISCORD_WEBHOOK}" ] && continue
-            desc=$(printf '%s a pousse sur `main` des fichiers qui sont en conflit dans la PR #%s (fix QA en attente).\nPour un binaire, c'"'"'est la version du fix qui sera gardee : cette modif devra etre refaite apres le merge de la PR.\n\nFichiers :\n%s\n\nCommits :\n%s' \
-              "$PUSHER" "$number" "$list" "$commits")
+            desc=$(printf '%s a pousse sur `main` des fichiers qui sont en conflit dans la PR #%s (fix QA en attente).\nPR : %s\nPour un binaire, c'"'"'est la version du fix qui sera gardee : cette modif devra etre refaite apres le merge de la PR.\n\nFichiers :\n%s\n\nCommits :\n%s' \
+              "$PUSHER" "$number" "$url" "$list" "$commits")
             jq -n --arg t "Attention : fichier en conflit modifie sur main (PR #${number})" \
                   --arg d "$desc" --arg u "$url" --arg m "${DISCORD_CONFLICT_MENTION}" \
               '{username: "Auto-merge", content: $m, allowed_mentions: {parse: ["everyone", "roles"]},
