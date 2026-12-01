@@ -8,7 +8,7 @@ Repo bac à sable pour tester le workflow de branches avant de l'appliquer à Ki
 |----------|-----------------------------------|-------------------------------------------------------|
 | `main`   | Développement                     | Travail quotidien + merge auto depuis `stage`         |
 | `stage`  | QA (gelée pendant un cycle QA)    | Merge de `main` à un commit choisi + fixes QA         |
-| `stable` | Version validée, lecture seule    | `stage` uniquement (fast-forward), taggée à chaque promotion |
+| `stable` | Version validée, lecture seule    | `stage` uniquement, par PR, taggée à chaque promotion |
 
 ## Règles
 
@@ -20,7 +20,25 @@ Repo bac à sable pour tester le workflow de branches avant de l'appliquer à Ki
 3. **Fixes** : faits sur `stage`, puis **mergés automatiquement** `stage → main` par une GitHub Action
    (merge, pas cherry-pick, pour garder une base commune à jour et éviter les conflits sur les binaires).
    En cas de conflit, l'action prévient au lieu de forcer.
-4. **stage → stable** : en fin de QA, fast-forward + tag de version. Personne ne pousse directement sur `stable`.
+4. **stage → stable** : en fin de QA, PR `stage` → `stable` mergée (merge commit) + tag de version.
+   Personne ne peut pousser directement sur `stable` (bloqué par GitHub).
+
+## Protections (rulesets GitHub)
+
+*Settings → Rules → Rulesets*. Disponibles sur un repo public, ou privé avec un plan payant (Pro / Team).
+
+| Branche | Règles | Conséquence |
+|---|---|---|
+| `stable` | PR obligatoire (0 approbation, merge commit uniquement), pas de force-push, pas de suppression | Push direct refusé (`GH013 … Changes must be made through a pull request`). Promotion = PR `stage` → `stable`. |
+| `main`, `stage` | Pas de force-push, pas de suppression | Pushes directs libres (fixes QA, travail dev, merge auto de l'action). |
+
+**Promouvoir une version** (fin de cycle QA) :
+
+1. Sur GitHub : *New pull request*, base `stable` ← compare `stage`, titre du genre `Release 0.3`.
+2. **Merge pull request**. Le contenu de `stable` devient identique à celui de `stage`
+   (`stable` reçoit un commit de merge, mais n'a jamais de contenu propre).
+3. Tagger le commit de merge : `git fetch` puis `git tag v0.3 origin/stable` et `git push origin v0.3`
+   (ou clic droit sur le commit → *New Tag* dans Fork, puis push du tag).
 
 ## Merge auto stage → main
 
