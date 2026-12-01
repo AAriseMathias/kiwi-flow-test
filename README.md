@@ -74,8 +74,18 @@ Workflow : [`.github/workflows/auto-merge-stage.yml`](.github/workflows/auto-mer
 
 `stage` n'est jamais modifiée par ce flow. Ne jamais merger `main` dans `stage`.
 
-Après le merge de la PR : supprimer sa branche locale `auto-merge/...` dans Fork (clic droit → **Delete**),
-et cocher *Preferences → Git → Prune remote branches on fetch* pour que les branches distantes supprimées disparaissent.
+Après le merge de la PR : supprimer sa branche locale `auto-merge/...` dans Fork (clic droit → **Delete**).
+
+Pour que les branches distantes supprimées sur GitHub (`origin/auto-merge/...`) disparaissent aussi à chaque fetch,
+lancer une fois par poste :
+
+```
+git config --global fetch.prune true
+```
+
+Le réglage vaut pour tous les repos du poste, et Fork le respecte (il utilise la config Git).
+Pour ne l'activer que sur ce repo : la même commande sans `--global`, lancée dans le dossier du projet.
+Les branches **locales** ne sont jamais supprimées automatiquement.
 
 ### Conflit sur un binaire (`.uasset`, `.umap`) : le fix QA d'abord, puis on refait le travail dev
 
