@@ -39,6 +39,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+      # Mention ajoutee aux messages rouges (conflit / echec). Variable du repo, vide = pas de ping.
+      # Exemples : "@everyone", "@here", "<@&ID_DU_ROLE>".
+      DISCORD_CONFLICT_MENTION: ${{ vars.DISCORD_CONFLICT_MENTION }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       MERGED_PR_BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -66,8 +69,12 @@ jobs:
           notify() {
             # $1 = titre, $2 = description, $3 = couleur (decimal), $4 = lien
             [ -z "${DISCORD_WEBHOOK}" ] && return 0
-            jq -n --arg t "$1" --arg d "$2" --argjson c "$3" --arg u "$4" \
-              '{username: "Auto-merge", embeds: [{title: $t, description: $d, color: $c, url: $u}]}' \
+            # Les mentions ne fonctionnent que dans "content" (pas dans l'embed) : ping uniquement sur les messages rouges.
+            local mention=""
+            [ "$3" = "15158332" ] && mention="${DISCORD_CONFLICT_MENTION}"
+            jq -n --arg t "$1" --arg d "$2" --argjson c "$3" --arg u "$4" --arg m "$mention" \
+              '{username: "Auto-merge", content: $m, allowed_mentions: {parse: ["everyone", "roles"]},
+                embeds: [{title: $t, description: $d, color: $c, url: $u}]}' \
             | curl -sS -H "Content-Type: application/json" -d @- "${DISCORD_WEBHOOK}" > /dev/null
           }
 
