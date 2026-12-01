@@ -122,7 +122,7 @@ jobs:
           ### Resoudre avec Fork
           1. **Fetch**, puis checkout de la branche \`${branch}\`.
           2. Clic droit sur \`main\` -> **Merge into current branch**.
-          3. Resoudre les conflits (pour un \`.uasset\` / \`.umap\` : garder une version entiere, *ours* = \`main\`, *theirs* = \`stage\`, puis refaire l'autre modif dans l'editeur).
+          3. Resoudre les conflits. Pour un \`.uasset\` / \`.umap\` : garder la version **ours / mine / branche courante** (= \`stage\`, le fix QA). *theirs* = \`main\` (travail dev, a refaire ensuite dans l'editeur, sur \`main\`). Voir la procedure du README.
           4. Commit, puis **Push**.
           5. Ici, quand la PR est verte : **Merge pull request** (merge commit).
 

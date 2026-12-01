@@ -115,8 +115,6 @@ le fichier sur **toutes** les branches.
   à la main, en poussant `main` **avant** `stage`.
 - Un fichier binaire (`.uasset`, `.umap`) modifié des deux côtés donne toujours un conflit :
   il faut choisir une des deux versions (voir la procédure plus haut).
-- Le texte de la PR automatique dit encore « *ours* = `main`, *theirs* = `stage` » : c'est **l'inverse**.
-  Le tableau ci-dessus fait foi tant que le modèle de PR n'est pas corrigé.
 
 ## Fichiers de test
 
