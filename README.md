@@ -105,6 +105,20 @@ le fichier sur **toutes** les branches.
 - *Settings → Actions → General* : « Allow GitHub Actions to create and approve pull requests » activé.
 - *Settings → General → Pull Requests* : seul « Allow merge commits » est activé (pas de squash ni de rebase,
   qui feraient perdre à `main` la trace de ce qui vient de `stage`, comme un cherry-pick).
+- *Settings → Secrets and variables → Actions* :
+  - secret `DISCORD_COMMITS_WEBHOOK` : URL du webhook Discord ;
+  - variable (onglet *Variables*) `DISCORD_CONFLICT_MENTION` : qui pinger sur les alertes de conflit.
+    Vide ou absente = pas de ping. Valeurs possibles : `@everyone`, `@here`, ou un rôle `<@&ID_DU_ROLE>`
+    (ID du rôle : Discord en mode développeur → *Paramètres du serveur → Rôles* → clic droit sur le rôle → *Copier l'identifiant*).
+
+## Alerte : fichier en conflit modifié sur main
+
+Workflow : [`.github/workflows/conflict-watch-main.yml`](.github/workflows/conflict-watch-main.yml), déclenché à chaque push sur `main`.
+
+Si un fichier poussé sur `main` fait partie d'une PR `auto-merge/` encore ouverte, message Discord orange (avec le ping
+`DISCORD_CONFLICT_MENTION`) : *« X a poussé sur main des fichiers en conflit dans la PR #N »*.
+Pour un binaire, c'est la version du fix QA qui sera gardée : la modif poussée devra être refaite après le merge de la PR.
+**Tant qu'une PR de conflit est ouverte, ne pas toucher aux fichiers qu'elle contient sur `main`.**
 
 **Limites connues**
 
