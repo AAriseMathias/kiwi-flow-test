@@ -44,6 +44,62 @@ Workflow : [`.github/workflows/auto-merge-stage.yml`](.github/workflows/auto-mer
 
 `stage` n'est jamais modifiée par ce flow. Ne jamais merger `main` dans `stage`.
 
+Après le merge de la PR : supprimer sa branche locale `auto-merge/...` dans Fork (clic droit → **Delete**),
+et cocher *Preferences → Git → Prune remote branches on fetch* pour que les branches distantes supprimées disparaissent.
+
+### Conflit sur un binaire (`.uasset`, `.umap`) : le fix QA d'abord, puis on refait le travail dev
+
+Git ne sait pas fusionner deux versions d'un binaire : on garde **le fix QA en entier**,
+puis on **refait le travail dev par-dessus, dans Unreal, sur `main`**.
+Le travail dev n'est jamais perdu : sa version reste dans l'historique.
+
+**Qui est qui** pendant la résolution (on est sur `auto-merge/...` = copie de `stage`, et on y merge `main`) :
+
+| Fork / Git | Version | |
+|---|---|---|
+| *ours* / *mine* / branche courante | `stage` (fix QA) | ✅ à garder |
+| *theirs* / `main` | travail dev | à refaire ensuite |
+
+**1. Résoudre la PR en gardant le fix**
+
+Dans Fork : merge de `main` dans la branche `auto-merge/...`, choisir la version de la branche courante pour le binaire,
+commit, push, puis **Merge pull request** sur GitHub. En ligne de commande :
+
+```
+git merge origin/main
+git checkout --ours Content/Chemin/Asset.uasset
+git add Content/Chemin/Asset.uasset
+git commit --no-edit
+git push
+```
+
+**2. Retrouver la version écrasée**
+
+Le commit du dev : `git log origin/main -- Content/Chemin/Asset.uasset` (ou l'historique du fichier dans Fork).
+Son auteur est la bonne personne pour refaire le travail.
+
+- **Dans Unreal** (le plus pratique pour un Blueprint) : ouvrir l'asset → *Revision Control → History* →
+  sélectionner la révision du dev → **Diff**. Le plugin Git doit être actif.
+- **En copie de fichier**, pour l'ouvrir dans un autre checkout :
+  ```
+  git show <sha_dev>:Content/Chemin/Asset.uasset | git lfs smudge > C:\temp\Asset_dev.uasset
+  ```
+  ⚠️ `git show` seul donne le *pointeur* LFS (3 lignes de texte), pas le binaire : le `git lfs smudge` est obligatoire.
+  Ne pas copier ce fichier dans `Content/` à côté de l'original (deux packages identiques → problèmes dans Unreal).
+
+**3. Refaire le travail sur `main`**
+
+Le dev reproduit ses modifs dans l'éditeur, sur la version qui contient le fix, et commit **sur `main`**
+(pas sur `stage` : c'est du travail dev, pas un fix QA). Exemple :
+`Reapply: nouveau pattern de deplacement BP_Target (sur base du fix hitbox)`.
+
+*Variante* : faire les étapes 1 et 3 d'un coup dans la PR (garder le fix + refaire le travail dev dans le commit de merge).
+`main` n'est jamais sans le travail dev, mais le commit de merge mélange résolution et nouveau travail : moins lisible.
+
+**Pour limiter ces cas** : prévenir sur Discord avant de toucher un asset partagé pendant un cycle QA
+(« je touche à `BP_Target` »). Le verrouillage LFS (`lockable`) le rendrait automatique, mais un verrou bloque
+le fichier sur **toutes** les branches.
+
 **Réglages du repo nécessaires**
 
 - *Settings → Actions → General* : « Allow GitHub Actions to create and approve pull requests » activé.
@@ -58,7 +114,9 @@ Workflow : [`.github/workflows/auto-merge-stage.yml`](.github/workflows/auto-mer
   (le jeton automatique n'a pas ce droit). Toute modif de workflow sur `stage` doit être mergée dans `main`
   à la main, en poussant `main` **avant** `stage`.
 - Un fichier binaire (`.uasset`, `.umap`) modifié des deux côtés donne toujours un conflit :
-  il faut choisir une des deux versions.
+  il faut choisir une des deux versions (voir la procédure plus haut).
+- Le texte de la PR automatique dit encore « *ours* = `main`, *theirs* = `stage` » : c'est **l'inverse**.
+  Le tableau ci-dessus fait foi tant que le modèle de PR n'est pas corrigé.
 
 ## Fichiers de test
 
