@@ -1,0 +1,69 @@
+name: Conflict watch on main
+
+# A chaque push sur main : si un fichier modifie fait aussi partie d'une PR
+# auto-merge/ encore ouverte (conflit stage -> main en attente), on previent
+# sur Discord. La modif poussee sur main devra probablement etre refaite
+# (cas typique : un .uasset, dont on garde la version du fix QA).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+      DISCORD_CONFLICT_MENTION: ${{ vars.DISCORD_CONFLICT_MENTION }}
+      BEFORE: ${{ github.event.before }}
+      AFTER: ${{ github.event.after }}
+      PUSHER: ${{ github.actor }}
+    steps:
+      - name: Checkout (historique complet, sans contenu LFS)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Comparer avec les PR auto-merge ouvertes
+        shell: bash
+        run: |
+          set -u
+          if [ "${BEFORE}" = "0000000000000000000000000000000000000000" ]; then
+            echo "Creation de branche, rien a comparer."
+            exit 0
+          fi
+
+          prs=$(gh pr list --state open --base main --json number,headRefName,url \
+            --jq '.[] | select(.headRefName | startswith("auto-merge/")) | "\(.number) \(.url)"')
+          if [ -z "$prs" ]; then
+            echo "Aucune PR auto-merge ouverte."
+            exit 0
+          fi
+
+          pushed=$(git diff --name-only "${BEFORE}" "${AFTER}" | sort -u)
+          commits=$(git log --format='- %h %s (%an)' --no-merges "${BEFORE}..${AFTER}" | head -n 10)
+
+          while read -r number url; do
+            pr_files=$(gh pr view "$number" --json files --jq '.files[].path' | sort -u)
+            overlap=$(comm -12 <(echo "$pushed") <(echo "$pr_files"))
+            [ -z "$overlap" ] && continue
+
+            list=$(echo "$overlap" | sed 's/^/- `/; s/$/`/')
+            echo "::warning::Fichiers en conflit en attente dans la PR #${number} :"
+            echo "$overlap"
+
+            [ -z "${DISCORD_WEBHOOK}" ] && continue
+            desc=$(printf '%s a pousse sur `main` des fichiers qui sont en conflit dans la PR #%s (fix QA en attente).\nPour un binaire, c'"'"'est la version du fix qui sera gardee : cette modif devra etre refaite apres le merge de la PR.\n\nFichiers :\n%s\n\nCommits :\n%s' \
+              "$PUSHER" "$number" "$list" "$commits")
+            jq -n --arg t "Attention : fichier en conflit modifie sur main (PR #${number})" \
+                  --arg d "$desc" --arg u "$url" --arg m "${DISCORD_CONFLICT_MENTION}" \
+              '{username: "Auto-merge", content: $m, allowed_mentions: {parse: ["everyone", "roles"]},
+                embeds: [{title: $t, description: $d, color: 15105570, url: $u}]}' \
+            | curl -sS -H "Content-Type: application/json" -d @- "${DISCORD_WEBHOOK}" > /dev/null
+          done <<< "$prs"
